@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Аренда жилья</title>
+    <link rel="manifest" href="/static/manifest.json">
+    <meta name="theme-color" content="#1E3A8A">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        #map { height: 400px; width: 100%; border-radius: 16px; margin: 20px 0; z-index: 1; }
+        .chat-container { height: 400px; display: flex; flex-direction: column; background: white; border-radius: 16px; overflow: hidden; margin: 20px 0; }
+        .chat-messages { flex: 1; overflow-y: auto; padding: 15px; background: #f9fafb; }
+        .chat-message { margin-bottom: 12px; padding: 8px 12px; border-radius: 12px; background: white; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+        .chat-message .user { font-weight: bold; color: #1E3A8A; }
+        .chat-message .time { font-size: 0.7rem; color: #9ca3af; margin-left: 8px; }
+        .chat-message .text { margin-top: 4px; }
+        .chat-input-area { display: flex; padding: 12px; background: white; border-top: 1px solid #e5e7eb; gap: 10px; }
+        .chat-input-area input { flex: 1; padding: 10px; border: 1px solid #e5e7eb; border-radius: 24px; }
+        .chat-input-area button { background: #1E3A8A; color: white; border: none; padding: 8px 20px; border-radius: 24px; cursor: pointer; }
+        .demo-badge { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; padding: 10px; margin-bottom: 15px; text-align: center; }
+        .demo-badge strong { color: #d97706; }
+        
+        .parking-filter {
+            margin: 15px 0;
+            padding: 15px;
+            background: white;
+            border-radius: 12px;
+        }
+        .parking-filter label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        .parking-filter input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+        
+        .compare-btn {
+            background: #1E3A8A;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            margin: 10px 0;
+        }
+        .compare-btn:hover {
+            background: #3B82F6;
+        }
+        
+        .compare-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        .compare-table th, .compare-table td {
+            border: 1px solid #e5e7eb;
+            padding: 10px;
+            text-align: center;
+        }
+        .compare-table th {
+            background: #f3f4f6;
+            font-weight: bold;
+        }
+        .compare-close {
+            background: #6b7280;
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        .compare-close:hover {
+            background: #4b5563;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="container">
+            <h1>🏠 Аренда жилья</h1>
+            <p class="subtitle">официальный договор • сервис 24/7 • онлайн-оплата</p>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="tabs">
+            <button class="tab-btn active" data-tab="search">🔍 Поиск</button>
+            <button class="tab-btn" data-tab="map">🗺️ Карта</button>
+            <button class="tab-btn" data-tab="chat">💬 Чат поддержки</button>
+        </div>
+
+        <div id="tab-search" class="tab-content active">
+            <div class="steps">
+                <div class="step"><span class="step-number">1</span> Регистрация</div>
+                <div class="step"><span class="step-number">2</span> Выбор квартиры</div>
+                <div class="step"><span class="step-number">3</span> Анкета клиента</div>
+                <div class="step"><span class="step-number">4</span> Бронирование</div>
+            </div>
+
+            <div class="stats">
+                <div class="stat"><span id="flatCount">0</span> квартир</div>
+                <div class="stat"><span>10</span> домов</div>
+                <div class="stat"><span id="cityCount">0</span> города</div>
+            </div>
+
+            <div class="city-selector">
+                <label for="citySelect">Выберите город:</label>
+                <select id="citySelect">
+                    <option value="">Загрузка...</option>
+                </select>
+            </div>
+
+            <div class="category-selector">
+                <label>Категория квартиры:</label>
+                <div class="category-buttons">
+                    <button type="button" data-category="all" class="category-btn active">Все</button>
+                    <button type="button" data-category="Эконом" class="category-btn">💰 Эконом</button>
+                    <button type="button" data-category="Люкс" class="category-btn">✨ Люкс</button>
+                    <button type="button" data-category="Делюкс" class="category-btn">👑 Делюкс</button>
+                </div>
+            </div>
+
+            <div class="parking-filter">
+                <label>
+                    <input type="checkbox" id="parkingFilter">
+                    🅿️ Только с парковкой
+                </label>
+            </div>
+
+            <div id="flatsList" class="flats-grid">
+                <div class="loading">Загрузка квартир...</div>
+            </div>
+        </div>
+
+        <div id="tab-map" class="tab-content">
+            <div id="map"></div>
+        </div>
+
+        <div id="tab-chat" class="tab-content">
+            <div class="chat-container">
+                <div class="chat-messages" id="chatMessages"></div>
+                <div class="chat-input-area">
+                    <input type="text" id="chatInput" placeholder="Введите сообщение..." onkeypress="if(event.key==='Enter') sendChatMessage()">
+                    <button onclick="sendChatMessage()">Отправить</button>
+                </div>
+            </div>
+            <p style="font-size: 0.8rem; color: #6b7280; margin-top: 8px;">💡 Чат с поддержкой. Задайте вопрос о квартире или бронировании.</p>
+        </div>
+
+        <!-- Модальное окно квартиры -->
+        <div id="flatModal" class="modal">
+            <div class="modal-content">
+                <span class="close">&times;</span>
+                <div id="flatDetails"></div>
+                <div id="districtRatingBlock" style="display:none; margin-top: 15px;">
+                    <h3>Рейтинг района</h3>
+                    <div class="rating-stars" id="ratingStars"></div>
+                </div>
+                <div id="priceSubscriptionBlock" style="margin: 15px 0;">
+                    <label>Уведомить меня, если цена упадет ниже:</label>
+                    <div style="display: flex; gap: 10px; margin-top: 8px;">
+                        <input type="number" id="targetPriceInput" placeholder="Введите цену" class="form-control">
+                        <button id="subscribePriceBtn" class="btn-secondary">🔔 Подписаться</button>
+                    </div>
+                </div>
+                <button id="bookButton" class="btn-primary">Забронировать квартиру</button>
+            </div>
+        </div>
+
+        <!-- Модальное окно бронирования -->
+        <div id="bookingModal" class="modal">
+            <div class="modal-content">
+                <span class="close">&times;</span>
+                <h2>Анкета клиента</h2>
+                <form id="bookingForm">
+                    <input type="hidden" id="bookingFlatId">
+                    <div class="form-group">
+                        <label>Ваше имя *</label>
+                        <input type="text" id="userName" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Телефон *</label>
+                        <input type="tel" id="userPhone" required placeholder="+7 (XXX) XXX-XX-XX">
+                    </div>
+                    <div class="form-group">
+                        <label>Email *</label>
+                        <input type="email" id="userEmail" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Дата заезда *</label>
+                        <input type="date" id="startDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Дата выезда *</label>
+                        <input type="date" id="endDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Паспортные данные *</label>
+                        <textarea id="passportData" rows="2" placeholder="Серия, номер, кем выдан, код подразделения" required></textarea>
+                    </div>
+                    <button type="submit" class="btn-primary">Перейти к оплате</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Модальное окно оплаты -->
+        <div id="paymentModal" class="modal">
+            <div class="modal-content">
+                <span class="close-payment">&times;</span>
+                <h2>💳 Оплата бронирования</h2>
+                <div id="paymentContent">
+                    <p>Сумма к оплате: <strong id="paymentAmount">0 ₽</strong></p>
+                    <p>Безопасный платёж через ЮKassa</p>
+                    <button id="payButton" class="btn-primary">Оплатить банковской картой</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Модальное окно услуг -->
+        <div id="servicesModal" class="modal">
+            <div class="modal-content">
+                <span class="close-services">&times;</span>
+                <h2>🛎️ Услуги для <span id="serviceRentalAddress"></span></h2>
+                <div id="servicesList"></div>
+            </div>
+        </div>
+
+        <!-- Модальное окно выселения -->
+        <div id="checkoutModal" class="modal">
+            <div class="modal-content" style="max-width:500px;">
+                <span class="close-checkout">&times;</span>
+                <h2>🚪 Выселение</h2>
+                <div id="checkoutContent">
+                    <div id="checkoutPreview"></div>
+                    <hr>
+                    <div style="margin:15px 0;">
+                        <label><strong>Дата выселения:</strong></label>
+                        <div style="display:flex; gap:10px; margin-top:8px;">
+                            <button id="checkoutToday" class="btn-secondary" style="flex:1;">Сегодня</button>
+                            <button id="checkoutTomorrow" class="btn-secondary" style="flex:1;">Завтра</button>
+                        </div>
+                        <input type="hidden" id="selectedCheckoutDate" value="today">
+                    </div>
+                    <div style="margin:15px 0;">
+                        <label><strong>Причина выселения:</strong></label>
+                        <select id="checkoutReason" style="width:100%; padding:10px; border:1px solid #e5e7eb; border-radius:8px; margin-top:5px;">
+                            <option value="Плановое выселение">Плановое выселение</option>
+                            <option value="Досрочное по желанию">Досрочное по желанию</option>
+                            <option value="Срочное (сегодня/завтра)">Срочное (сегодня/завтра)</option>
+                            <option value="Другое">Другое</option>
+                        </select>
+                    </div>
+                    <div style="margin:15px 0; background:#fef3c7; padding:12px; border-radius:8px; border:1px solid #f59e0b;">
+                        <h4 style="margin:0;">📋 Подтверждение</h4>
+                        <label style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+                            <input type="checkbox" id="confirmKeys"> Я вернул ключи от квартиры
+                        </label>
+                        <label style="display:flex; align-items:center; gap:8px; margin-top:5px;">
+                            <input type="checkbox" id="confirmClean"> Квартира убрана и готова к сдаче
+                        </label>
+                    </div>
+                    <button id="confirmCheckout" class="btn-primary" style="background:#ef4444;">Подтвердить выселение</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Кнопка профиля -->
+        <button id="profileBtn" class="btn-profile">👤 Профиль</button>
+
+        <!-- Модальное окно профиля -->
+        <div id="profileModal" class="modal">
+            <div class="modal-content">
+                <span class="close-profile">&times;</span>
+                <div id="profileContent"></div>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>© 2026 Аренда жилья. Официальный договор. Сервис 24/7. Онлайн-оплата.</p>
+            <p><small>На сайте используются файлы cookie</small></p>
+        </div>
+    </footer>
+
+    <script>
+        window.VAPID_PUBLIC_KEY = "ВАШ_PUBLIC_КЛЮЧ";
+    </script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+Flask==2.3.3
+Flask-CORS==4.0.0
+flask-socketio==5.3.6
+eventlet==0.33.3
+pywebpush==1.14.1
+cryptography==41.0.7
+requests==2.31.0
