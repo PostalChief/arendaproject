@@ -287,8 +287,9 @@ function initMap() {
         const mapContainer = document.getElementById('map');
         if (!mapContainer) return;
         map = L.map('map').setView([55.751244, 37.618423], 10);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>'
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { 
+            maxZoom 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         }).addTo(map);
     } catch (error) {
         console.error('Ошибка инициализации карты:', error);
