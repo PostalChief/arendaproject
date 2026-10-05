@@ -287,7 +287,7 @@ function initMap() {
         const mapContainer = document.getElementById('map');
         if (!mapContainer) return;
         map = L.map('map').setView([55.751244, 37.618423], 10);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { 
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { 
             maxZoom 19,
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         }).addTo(map);
