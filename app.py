@@ -59,6 +59,10 @@ def index():
 def serve_js(filename):
     return send_from_directory('static/js', filename)
 
+@app.route('/sw.js')
+def serve_sw():
+    return send_from_directory('/var/www/arenda', 'sw.js', mimetype='application/javascript')
+
 @app.route('/static/css/<path:filename>')
 def serve_css(filename):
     return send_from_directory('static/css', filename)
@@ -178,7 +182,7 @@ def get_my_bookings():
         FROM bookings b
         JOIN flats f ON b.flat_id = f.id
         JOIN cities c ON f.city_id = c.id
-        WHERE b.user_email = ?
+        WHERE b.user_email = ? AND b.status != 'checked_out'
         ORDER BY b.created_at DESC
     ''', (email,)).fetchall()
     db.close()
@@ -486,6 +490,18 @@ def process_checkout():
             checkout_status = 'completed'
         WHERE id = ?
     ''', (actual_checkout, early_fee, refund, rental_id))
+    # Обновляем статус самого бронирования, чтобы кнопка "Заселиться" исчезла
+    db.execute('''
+        UPDATE bookings 
+        SET status = 'checked_out' 
+        WHERE id = ?
+    ''', (rental['booking_id'],))
+    
+    # Удаляем профиль соседа, чтобы закрыть доступ к соседскому чату
+    db.execute('''
+        DELETE FROM neighbor_profiles 
+        WHERE user_email = ?
+    ''', (user_email,))
     
     db.execute('''
         UPDATE virtual_keys 
@@ -878,22 +894,25 @@ def handle_join(data):
     user_name = data.get('user_name', 'Аноним')
     user_email = data.get('user_email', '')
     join_room(room)
-    
+
+    # Отправка истории ТОЛЬКО из этой комнаты
     db = get_db()
     messages = db.execute('''
         SELECT user_name, message, created_at FROM chat_messages 
         WHERE room = ? ORDER BY created_at ASC LIMIT 50
     ''', (room,)).fetchall()
     db.close()
-    
+
     for msg in messages:
         emit('message', {
             'user': msg['user_name'],
             'text': msg['message'],
             'time': msg['created_at']
         }, to=request.sid)
-    
-    emit('user_joined', {'user': user_name}, to=room)
+
+    # Уведомление о присоединении — только для соседского чата
+    if room.startswith('neighborhood_'):
+        emit('user_joined', {'user': user_name}, to=room)
 
 @socketio.on('join_neighborhood')
 def handle_join_neighborhood(data):
@@ -939,10 +958,10 @@ def handle_send_message(data):
     user_name = data.get('user_name', 'Аноним')
     user_email = data.get('user_email', '')
     message = data.get('message', '')
-    
+
     if not message.strip():
         return
-    
+
     db = get_db()
     db.execute('''
         INSERT INTO chat_messages (room, user_name, user_email, message)
@@ -950,7 +969,7 @@ def handle_send_message(data):
     ''', (room, user_name, user_email, message))
     db.commit()
     db.close()
-    
+
     emit('message', {
         'user': user_name,
         'text': message,
