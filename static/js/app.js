@@ -288,7 +288,7 @@ function initMap() {
         if (!mapContainer) return;
         map = L.map('map').setView([55.751244, 37.618423], 10);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { 
-            maxZoom 19,
+            maxZoom: 19,
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         }).addTo(map);
     } catch (error) {
@@ -1057,7 +1057,7 @@ async function showProfile() {
                         <div style="display:flex; gap:12px; align-items:center;">
                             ${photo ? `<img src="${photo}" style="width:80px; height:80px; object-fit:cover; border-radius:8px;">` : '<div style="width:80px; height:80px; background:#e5e7eb; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:2rem;">🏠</div>'}
                             <div style="flex:1;">
-                                <div style="font-weight:bold;">${r.address}</div>
+                                <div style="font-weight:bold;">${r.address} <span style="color:#1E3A8A;">(кв. ${r.flat_number})</span></div>
                                 <div style="font-size:0.85rem; color:#6b7280;">📅 ${r.move_in_date} — ${r.move_out_date}</div>
                                 <div style="font-size:0.85rem; color:#10b981;">✅ Заселены</div>
                             </div>
@@ -1208,56 +1208,38 @@ async function loadUserFlatsForChat() {
         console.warn('Email не найден, не могу загрузить квартиры для чата');
         const select = document.getElementById('flatSelectForChat');
         if (select) {
-            select.innerHTML = '<option value="">Сначала забронируйте квартиру</option>';
+            select.innerHTML = '<option value="">Сначала заселитесь в квартиру</option>';
         }
         return;
     }
     
     try {
-        const bookingsResponse = await fetch(`/api/my-bookings?email=${encodeURIComponent(email)}`);
-        const bookings = await bookingsResponse.json();
+        // Берем только активные аренды, а не все бронирования
+        const rentalsResponse = await fetch(`/api/active_rentals/${encodeURIComponent(email)}`);
+        const rentals = await rentalsResponse.json();
         
-        console.log('📋 Бронирования для чата:', bookings);
-        
-        const profileResponse = await fetch(`/api/neighbor_profile/${encodeURIComponent(email)}`);
-        const profile = await profileResponse.json();
+        console.log('🏠 Активные аренды для чата:', rentals);
         
         const select = document.getElementById('flatSelectForChat');
         if (!select) return;
         select.innerHTML = '<option value="">Выберите дом, в котором вы арендуете квартиру...</option>';
         
-        if (!bookings || bookings.length === 0) {
-            select.innerHTML = '<option value="">Нет бронирований</option>';
+        if (!rentals || rentals.length === 0) {
+            select.innerHTML = '<option value="">Нет активных аренд</option>';
             return;
         }
         
-        const flatMap = {};
-        bookings.forEach(b => {
-            if (!flatMap[b.flat_id]) {
-                flatMap[b.flat_id] = {
-                    address: b.address,
-                    flat_number: '',
-                    city: b.city_name || ''
-                };
-            }
+        rentals.forEach(r => {
+            const option = document.createElement('option');
+            option.value = r.flat_id;
+            // В идеале здесь можно вывести и номер квартиры, если он придет с бэкенда, 
+            // но пока просто адрес
+            option.textContent = r.address;
+            option.dataset.address = r.address;
+            select.appendChild(option);
         });
         
-        if (profile && profile.flat_id && profile.flat_number) {
-            if (flatMap[profile.flat_id]) {
-                flatMap[profile.flat_id].flat_number = profile.flat_number;
-            }
-        }
-        
-        for (const [id, data] of Object.entries(flatMap)) {
-            const option = document.createElement('option');
-            option.value = id;
-            const displayText = data.flat_number ? `${data.address}, кв ${data.flat_number}` : data.address;
-            option.textContent = displayText;
-            option.dataset.address = data.address;
-            select.appendChild(option);
-        }
-        
-        console.log('✅ Загружено квартир для чата:', Object.keys(flatMap).length);
+        console.log('✅ Загружено домов для чата:', rentals.length);
         
     } catch (error) {
         console.error('Ошибка загрузки квартир для чата:', error);
@@ -1297,8 +1279,6 @@ function joinNeighborChat() {
     }
     
     const userName = localStorage.getItem('chatUserName') || 'Сосед';
-    
-    // Сохраняем профиль перед входом
     const flatId = document.getElementById('flatSelectForChat').value;
     const isAnonymous = document.getElementById('anonymousCheckbox').checked ? 1 : 0;
     
@@ -1307,21 +1287,14 @@ function joinNeighborChat() {
         return;
     }
     
-    const flatNumber = prompt('Введите номер вашей квартиры (например: 10):');
-    if (!flatNumber || flatNumber.trim() === '') {
-        alert('Номер квартиры обязателен');
-        return;
-    }
-    
-    // Сохраняем профиль
+    // Сохраняем профиль (номер квартиры сервер подтянет сам из active_rentals)
     fetch('/api/neighbor_profile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             user_email: email,
-            flat_id: parseInt(flatId),
-            flat_number: flatNumber.trim(),
             is_anonymous: isAnonymous
+            // flat_id и flat_number больше не передаем, сервер сам их найдет
         })
     })
     .then(res => res.json())
@@ -1863,3 +1836,26 @@ function setupProfileButton() {
 window.showFlatDetails = showFlatDetails;
 window.showQRFull = showQRFull;
 window.downloadQR = downloadQR;
+// ============================================================
+// СОХРАНЕНИЕ EMAIL ИЗ ГЛАВНОГО ПОЛЯ
+// ============================================================
+function saveGlobalEmail() {
+    const input = document.getElementById('globalEmail');
+    if (!input) return;
+    
+    const email = input.value.trim();
+    if (!email) {
+        alert('Введите email');
+        return;
+    }
+    
+    currentUserEmail = email;
+    localStorage.setItem('userEmail', email);
+    alert('✅ Email сохранён! Теперь вы можете открыть профиль.');
+    
+    // Если профиль открыт, обновим его
+    const profileModal = document.getElementById('profileModal');
+    if (profileModal && profileModal.style.display === 'block') {
+        showProfile();
+    }
+}

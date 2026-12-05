@@ -194,7 +194,7 @@ def get_my_bookings():
 def get_active_rentals(email):
     db = get_db()
     rentals = db.execute('''
-        SELECT ar.*, f.address, f.price, f.photos,
+        SELECT ar.*, f.address, f.price, f.photos,f.flat_number,
                b.start_date, b.end_date
         FROM active_rentals ar
         JOIN flats f ON ar.flat_id = f.id
@@ -224,7 +224,18 @@ def move_in():
         db.close()
         return jsonify({'error': 'Бронирование не найдено'}), 404
     
-    cursor = db.execute('''
+    # Проверяем, есть ли уже номер квартиры. Если нет - генерируем и сохраняем.
+    flat = db.execute('SELECT id, flat_number, address FROM flats WHERE id = ?', (booking['flat_id'],)).fetchone()
+    flat_number = flat['flat_number']
+    
+    if not flat_number:
+        # Генерируем номер (например, случайно от 1 до 200)
+        import random
+        flat_number = str(random.randint(1, 200))
+        db.execute('UPDATE flats SET flat_number = ? WHERE id = ?', (flat_number, flat['id']))
+        db.commit()
+
+    db.execute('''
         INSERT INTO active_rentals (booking_id, user_email, flat_id, move_in_date, move_out_date)
         VALUES (?, ?, ?, ?, ?)
     ''', (booking_id, user_email, booking['flat_id'], booking['start_date'], booking['end_date']))
@@ -232,7 +243,7 @@ def move_in():
     db.commit()
     db.close()
     
-    return jsonify({'success': True, 'message': '✅ Заселение оформлено!'})
+    return jsonify({'success': True, 'message': f'✅ Заселение оформлено! Номер вашей квартиры: {flat_number}'})
 
 # ========== ПРОФИЛЬ СОСЕДА ==========
 @app.route('/api/neighbor_profile/<email>')
@@ -251,11 +262,25 @@ def get_neighbor_profile(email):
 def set_neighbor_profile():
     data = request.json
     user_email = data.get('user_email')
-    flat_id = data.get('flat_id')
-    flat_number = data.get('flat_number')
     is_anonymous = data.get('is_anonymous', 0)
     
     db = get_db()
+    
+    # Ищем активную аренду пользователя, чтобы взять оттуда flat_id и flat_number
+    active_rental = db.execute('''
+        SELECT ar.flat_id, f.flat_number 
+        FROM active_rentals ar
+        JOIN flats f ON ar.flat_id = f.id
+        WHERE ar.user_email = ? AND ar.status = 'active'
+    ''', (user_email,)).fetchone()
+    
+    if not active_rental:
+        db.close()
+        return jsonify({'error': 'У вас нет активной аренды. Сначала заселитесь в квартиру.'}), 403
+
+    flat_number = active_rental['flat_number']
+    flat_id = active_rental['flat_id']
+    
     existing = db.execute('SELECT * FROM neighbor_profiles WHERE user_email = ?', (user_email,)).fetchone()
     if existing:
         db.execute('''
@@ -270,7 +295,7 @@ def set_neighbor_profile():
         ''', (user_email, flat_id, flat_number, is_anonymous))
     db.commit()
     db.close()
-    return jsonify({'success': True, 'message': '✅ Профиль сохранён!'})
+    return jsonify({'success': True, 'message': f'✅ Профиль сохранён! Ваша квартира: {flat_number}'})
 
 # ========== КУДА СХОДИТЬ ==========
 @app.route('/api/places/<int:flat_id>')
@@ -931,7 +956,7 @@ def handle_join_neighborhood(data):
     if profile:
         neighborhood_room = f"neighborhood_{hash(profile['address']) % 1000000}"
         join_room(neighborhood_room)
-        display_name = f"Кв. {profile['flat_number']}" if profile['is_anonymous'] else user_name
+        display_name = "Гость" if profile['is_anonymous'] else f"Кв. {profile['flat_number']}"
         
         db2 = get_db()
         messages = db2.execute('''
