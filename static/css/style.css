@@ -783,3 +783,7 @@ body.offline::before {
         grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     }
 }
+/* Скрыть украинский флаг в атрибуции Leaflet */
+.leaflet-attribution-flag {
+    display: none !important;
+}
