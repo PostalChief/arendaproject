@@ -9,6 +9,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+    <link rel="icon" href="/static/icons/icon-192.png" type="image/png">
     <link rel="stylesheet" href="/static/css/style.css">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -116,6 +117,23 @@
                 <div class="stat"><span>10</span> домов</div>
                 <div class="stat"><span id="cityCount">0</span> города</div>
             </div>
+	
+<div style="margin: 20px 0; padding: 20px; background: #f0f9ff; border-radius: 12px; border: 1px solid #bae6fd;">
+    <label style="display: block; font-weight: 500; margin-bottom: 8px;">
+        👤 Ваш email для входа в профиль:
+    </label>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <input type="email" id="globalEmail" placeholder="example@mail.ru" 
+               style="flex: 1; min-width: 200px; padding: 10px; border: 1px solid #e5e7eb; border-radius: 8px; font-size: 1rem;">
+        <button onclick="saveGlobalEmail()" 
+                style="background: #1E3A8A; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 1rem;">
+            Войти
+        </button>
+    </div>
+    <small style="display: block; margin-top: 8px; color: #6b7280;">
+        💡 Введите email, который использовали при бронировании. Так вы сможете зайти в профиль с любого устройства.
+    </small>
+</div>
 
             <div class="city-selector">
                 <label for="citySelect">Выберите город:</label>
