@@ -995,12 +995,19 @@ def handle_send_message(data):
     db.commit()
     db.close()
 
-    emit('message', {
-        'user': user_name,
-        'text': message,
-        'time': datetime.now().strftime('%H:%M')
-    }, to=room)
-
+    # Определяем, какое событие отправлять: для соседей или для поддержки
+    if room.startswith('neighborhood_'):
+        emit('neighbor_message', {
+            'user': user_name,
+            'text': message,
+            'time': datetime.now().strftime('%H:%M')
+        }, to=room)
+    else:
+        emit('message', {
+            'user': user_name,
+            'text': message,
+            'time': datetime.now().strftime('%H:%M')
+        }, to=room)
 if __name__ == '__main__':
     # init_db()  # Временно отключено, чтобы не перезаписывать базу
     port = int(os.environ.get('PORT', 8080))

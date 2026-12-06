@@ -449,20 +449,6 @@ function sendNeighborMessage() {
         }
     });
     
-    const messagesDiv = document.getElementById('neighborMessages');
-    if (messagesDiv) {
-        messagesDiv.innerHTML += `
-            <div class="chat-message" style="background:#e0f2fe; border-radius:12px; padding:8px 12px; margin-bottom:8px;">
-                <div>
-                    <span class="user" style="font-weight:bold; color:#1E3A8A;">${displayName}</span>
-                    <span class="time" style="font-size:0.7rem; color:#9ca3af; margin-left:8px;">${new Date().toLocaleTimeString()}</span>
-                </div>
-                <div class="text" style="margin-top:4px;">${message}</div>
-            </div>
-        `;
-        messagesDiv.scrollTop = messagesDiv.scrollHeight;
-    }
-    
     input.value = '';
 }
 
