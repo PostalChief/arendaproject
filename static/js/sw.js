@@ -1,5 +1,5 @@
 // Service Worker для PWA приложения аренды жилья
-const STATIC_CACHE = 'rental-static-v7';
+const STATIC_CACHE = 'rental-static-v8';
 const API_CACHE = 'rental-api-v6';
 
 // Файлы для кэширования при установке

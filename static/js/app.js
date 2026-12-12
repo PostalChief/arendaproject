@@ -330,7 +330,29 @@ function updateMapMarkers(flats) {
 function initChat() {
     try {
         socket = io();
+
+        // 1. Генерируем уникальный ID для этого браузера, если его еще нет
+        let guestId = localStorage.getItem('guestId');
+        if (!guestId) {
+            guestId = 'guest_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now();
+            localStorage.setItem('guestId', guestId);
+        }
         
+        // 2. Формируем уникальную комнату для чата поддержки
+        const personalRoom = 'support_' + guestId;
+        localStorage.setItem('supportRoom', personalRoom);
+
+        const userName = localStorage.getItem('chatUserName') || 'Гость';
+        const userEmail = currentUserEmail || '';
+
+        // 3. Подключаемся к УНИКАЛЬНОЙ комнате (а не к 'general')
+        socket.emit('join', {
+            room: personalRoom,
+            user_name: userName,
+            user_email: userEmail
+        });
+
+        // --- Обработчики сообщений ---
         socket.on('message', (data) => {
             const messagesDiv = document.getElementById('chatMessages');
             if (!messagesDiv) return;
@@ -345,19 +367,14 @@ function initChat() {
             `;
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
         });
-        
+
         socket.on('user_joined', (data) => {
             const messagesDiv = document.getElementById('chatMessages');
             if (!messagesDiv) return;
-            messagesDiv.innerHTML += `<div style="color: #6b7280; font-size: 0.8rem; text-align: center; margin: 8px;">✨ ${data.user} присоединился к чату</div>`;
+            // Можно не выводить, чтобы не засорять чат
         });
-        
-        socket.on('user_left', (data) => {
-            const messagesDiv = document.getElementById('chatMessages');
-            if (!messagesDiv) return;
-            messagesDiv.innerHTML += `<div style="color: #6b7280; font-size: 0.8rem; text-align: center; margin: 8px;">👋 ${data.user} покинул чат</div>`;
-        });
-        
+
+        // --- Соседский чат (оставляем как было) ---
         socket.on('neighbor_message', (data) => {
             const messagesDiv = document.getElementById('neighborMessages');
             if (!messagesDiv) return;
@@ -372,21 +389,13 @@ function initChat() {
             `;
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
         });
-        
+
         socket.on('neighbor_joined', (data) => {
             const messagesDiv = document.getElementById('neighborMessages');
             if (!messagesDiv) return;
             messagesDiv.innerHTML += `<div style="color: #6b7280; font-size: 0.8rem; text-align: center; margin: 8px;">🏘️ ${data.user} присоединился к чату ЖК</div>`;
         });
-        
-        const userName = localStorage.getItem('chatUserName') || 'Гость';
-        const userEmail = currentUserEmail || 'guest@example.com';
-        socket.emit('join', { room: 'general', user_name: userName, user_email: userEmail });
-        localStorage.setItem('chatUserName', userName);
-        
-        if (currentUserEmail) {
-            loadNeighborProfile();
-        }
+
     } catch (error) {
         console.error('Ошибка инициализации чата:', error);
     }
@@ -396,12 +405,17 @@ function sendChatMessage() {
     const input = document.getElementById('chatInput');
     const message = input.value.trim();
     if (!message || !socket) return;
-    
+
     const userName = localStorage.getItem('chatUserName') || 'Гость';
+    const userEmail = currentUserEmail || '';
+    
+    // Берем нашу уникальную комнату из localStorage
+    const room = localStorage.getItem('supportRoom') || 'general';
+
     socket.emit('send_message', {
-        room: 'general',
+        room: room, // <--- ВАЖНО: отправляем в свою комнату
         user_name: userName,
-        user_email: currentUserEmail || 'guest@example.com',
+        user_email: userEmail,
         message: message
     });
     input.value = '';
